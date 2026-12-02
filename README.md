@@ -4,6 +4,10 @@ A deliberately vulnerable Node.js + TypeScript + Express application for learnin
 
 > **VULNERABLE BY DESIGN — DO NOT DEPLOY.** This is local-only training material. It contains intentional SQL injection and command injection flaws, and it pins an outdated version of Lodash. Never expose it to a public network or use it with real data or credentials.
 
+## Setup & testing
+
+Follow [docs/RUNBOOK.md](docs/RUNBOOK.md) for the full setup, the two manual steps (WSL 2/Docker Engine and Sentry DSN), and where to observe results. Once the app is running, `npm run smoke` exercises all four endpoints. The SigNoz installation descriptor is `infra/signoz/casting.yaml`.
+
 ## What this POC teaches
 
 | Endpoint | Vulnerability | Which tool catches it |
