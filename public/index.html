@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QA Tracker - vulnerable by design</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 16px; background: #f4f5f7; color: #1c2024; line-height: 1.4;
+    }
+    .banner {
+      background: #b00020; color: #fff; padding: 10px 14px; border-radius: 8px;
+      font-weight: 700; letter-spacing: .3px; margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .sub { color: #5c6370; margin: 0 0 16px; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .card { background: #fff; border: 1px solid #e2e5e9; border-radius: 10px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid #cfd4da; border-radius: 6px;
+      font: inherit; background: #fff;
+    }
+    textarea { resize: vertical; min-height: 60px; }
+    button {
+      margin-top: 12px; margin-right: 8px; padding: 8px 14px; border: 0; border-radius: 6px;
+      font: inherit; font-weight: 600; cursor: pointer; background: #2f6feb; color: #fff;
+    }
+    button.secondary { background: #6b7280; }
+    button.danger { background: #b00020; }
+    button.warn { background: #b26a00; }
+    .vuln { color: #b00020; }
+    .safe { color: #0a7d33; }
+    .hint { font-size: 11px; color: #6b7280; margin-top: 8px; }
+    .results { margin-top: 16px; }
+    .meta { font-size: 12px; color: #5c6370; margin-bottom: 4px; word-break: break-all; }
+    .status { font-weight: 700; margin-bottom: 8px; }
+    .status.ok { color: #0a7d33; }
+    .status.err { color: #b00020; }
+    pre {
+      background: #0f1115; color: #d7dae0; padding: 12px; border-radius: 8px;
+      overflow: auto; max-height: 340px; font-size: 12px; margin: 8px 0 0;
+    }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 8px; }
+    th, td { border: 1px solid #e2e5e9; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f0f2f5; }
+    .muted { color: #6b7280; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="banner">VULNERABLE BY DESIGN - local training only</div>
+  <h1>QA Tracker</h1>
+  <p class="sub">Mini bug/ticket tracker. Some fields are intentionally SQL-injectable; others are safely parameterized.</p>
+
+  <div class="grid">
+    <!-- Login -->
+    <section class="card">
+      <h2>Login</h2>
+      <label for="login-username" class="vuln">Username - VULNERABLE - injectable</label>
+      <input id="login-username" autocomplete="off" placeholder="e.g. admin" />
+      <label for="login-password" class="safe">Password - SAFE - parameterized</label>
+      <input id="login-password" type="text" autocomplete="off" placeholder="e.g. admin123" />
+      <div>
+        <button id="btn-login-vuln">Login (vulnerable)</button>
+        <button id="btn-login-safe" class="secondary">Login (safe)</button>
+      </div>
+      <p class="hint">
+        Bypass keeps the password placeholder bound: try <code>' OR '1'='1' OR '1'='1</code>.
+        A trailing <code>--</code> comment also hides <code>$1</code> and makes the bind fail (HTTP 500).
+      </p>
+    </section>
+
+    <!-- Search -->
+    <section class="card">
+      <h2>Search tickets</h2>
+      <label for="search-vuln" class="vuln">Search - VULNERABLE - injectable</label>
+      <input id="search-vuln" autocomplete="off" placeholder="e.g. login" />
+      <label for="search-status" class="safe">Status - SAFE</label>
+      <select id="search-status">
+        <option value="">(any)</option>
+        <option value="open">open</option>
+        <option value="in_progress">in_progress</option>
+        <option value="closed">closed</option>
+      </select>
+      <div><button id="btn-search-vuln">Search (vulnerable)</button></div>
+      <label for="search-safe" class="safe">Safe search - SAFE - parameterized</label>
+      <input id="search-safe" autocomplete="off" placeholder="same payload, treated literally" />
+      <div><button id="btn-search-safe" class="secondary">Safe search</button></div>
+      <p class="hint">Try <code>' OR '1'='1</code> in both boxes: vulnerable leaks all rows, safe returns 0.</p>
+    </section>
+
+    <!-- New ticket -->
+    <section class="card">
+      <h2>New ticket <span class="safe">(SAFE)</span></h2>
+      <label for="ticket-title">Title</label>
+      <input id="ticket-title" autocomplete="off" placeholder="Short summary" />
+      <label for="ticket-description">Description</label>
+      <textarea id="ticket-description" placeholder="Details / steps to reproduce"></textarea>
+      <label for="ticket-status">Status</label>
+      <select id="ticket-status">
+        <option value="open">open</option>
+        <option value="in_progress">in_progress</option>
+        <option value="closed">closed</option>
+      </select>
+      <label for="ticket-priority">Priority</label>
+      <select id="ticket-priority">
+        <option value="low">low</option>
+        <option value="medium" selected>medium</option>
+        <option value="high">high</option>
+      </select>
+      <div><button id="btn-create-ticket">Create ticket</button></div>
+    </section>
+
+    <!-- Diagnostics -->
+    <section class="card">
+      <h2>Diagnostics</h2>
+      <p class="muted">Exercise the observability wiring.</p>
+      <div>
+        <button id="btn-boom" class="danger">Trigger error (Sentry)</button>
+        <button id="btn-slow" class="warn">Slow report (SigNoz)</button>
+      </div>
+      <p class="hint">/boom throws a demo error; /api/reports/slow sleeps ~2s then counts tickets.</p>
+    </section>
+  </div>
+
+  <!-- Results -->
+  <section class="card results">
+    <h2>Results</h2>
+    <div id="results"><p class="muted">Submit a request to see the HTTP status and JSON response here.</p></div>
+  </section>
+
+  <script>
+    const resultsEl = document.getElementById('results');
+    const val = (id) => document.getElementById(id).value;
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+      ));
+    }
+
+    function renderTable(rows) {
+      if (!rows.length) return '<p class="muted">(0 rows)</p>';
+      const cols = Object.keys(rows[0]);
+      let h = '<table><thead><tr>' + cols.map((c) => '<th>' + escapeHtml(c) + '</th>').join('') + '</tr></thead><tbody>';
+      for (const r of rows) {
+        h += '<tr>' + cols.map((c) => '<td>' + escapeHtml(r[c] === null || r[c] === undefined ? '' : r[c]) + '</td>').join('') + '</tr>';
+      }
+      return h + '</tbody></table>';
+    }
+
+    function show(meta, status, text) {
+      let data;
+      try { data = JSON.parse(text); } catch { data = text; }
+      const ok = status >= 200 && status < 300;
+      let h = '<div class="meta">' + escapeHtml(meta) + '</div>';
+      h += '<div class="status ' + (ok ? 'ok' : 'err') + '">HTTP ' + status + '</div>';
+      if (Array.isArray(data)) {
+        h += '<div class="muted">' + data.length + ' row(s)</div>' + renderTable(data);
+      }
+      const pretty = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+      h += '<pre>' + escapeHtml(pretty) + '</pre>';
+      resultsEl.innerHTML = h;
+    }
+
+    async function call(method, path, bodyObj) {
+      resultsEl.innerHTML = '<p class="muted">Requesting ' + escapeHtml(method + ' ' + path) + ' ...</p>';
+      const opts = { method, headers: {} };
+      if (bodyObj !== undefined) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(bodyObj);
+      }
+      try {
+        const res = await fetch(path, opts);
+        const text = await res.text();
+        show(method + ' ' + path, res.status, text);
+      } catch (e) {
+        show(method + ' ' + path, 0, String(e));
+      }
+    }
+
+    document.getElementById('btn-login-vuln').addEventListener('click', () =>
+      call('POST', '/api/login', { username: val('login-username'), password: val('login-password') }));
+    document.getElementById('btn-login-safe').addEventListener('click', () =>
+      call('POST', '/api/login-safe', { username: val('login-username'), password: val('login-password') }));
+
+    document.getElementById('btn-search-vuln').addEventListener('click', () => {
+      let url = '/api/tickets?search=' + encodeURIComponent(val('search-vuln'));
+      const st = val('search-status');
+      if (st) url += '&status=' + encodeURIComponent(st);
+      call('GET', url);
+    });
+    document.getElementById('btn-search-safe').addEventListener('click', () =>
+      call('GET', '/api/tickets-safe?search=' + encodeURIComponent(val('search-safe'))));
+
+    document.getElementById('btn-create-ticket').addEventListener('click', () =>
+      call('POST', '/api/tickets', {
+        title: val('ticket-title'),
+        description: val('ticket-description'),
+        status: val('ticket-status'),
+        priority: val('ticket-priority'),
+      }));
+
+    document.getElementById('btn-boom').addEventListener('click', () => call('GET', '/boom'));
+    document.getElementById('btn-slow').addEventListener('click', () => call('GET', '/api/reports/slow'));
+  </script>
+</body>
+</html>

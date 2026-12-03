@@ -7,7 +7,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "seed": "node scripts/seed.cjs"
   },
   "dependencies": {
     "@opentelemetry/auto-instrumentations-node": "^0.67.0",

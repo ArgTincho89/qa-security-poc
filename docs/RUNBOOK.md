@@ -1,6 +1,6 @@
 # qa-security-poc Runbook
 
-Operational guide for the deliberately vulnerable `qa-security-poc` and for observing findings in CodeQL, Dependabot, Sentry, and SigNoz.
+Operational guide for the deliberately vulnerable `qa-security-poc` QA Tracker and for observing findings in Herdr, CodeQL, Dependabot, Sentry, and SigNoz. Start with [EXPERIMENTS.md](EXPERIMENTS.md) for the guided payload lab and [HERDR.md](HERDR.md) for agent-orchestration exercises.
 
 > **VULNERABLE BY DESIGN - DO NOT DEPLOY.** This app contains intentional SQL injection and command injection flaws and pins a vulnerable dependency (`lodash@4.17.15`). Run it locally only, never with real data or credentials.
 
@@ -12,6 +12,9 @@ Everything below is already installed and was verified end-to-end on this Window
 
 | Component | State | Notes |
 | --- | --- | --- |
+| QA Tracker app | Ready | Node/TS/Express web UI at `http://localhost:3000`; routes marked vulnerable vs safe. |
+| Native PostgreSQL 18.3 (Windows) | Running | `localhost:5432`, user `postgres` / `postgres`. Dedicated `qatracker` database, seeded by `npm run seed` (fake data, idempotent). |
+| Herdr + `hc` CLI v0.1.23 | Installed | `C:\Users\marti\AppData\Local\Programs\herdr-core\hc.exe`; config in `~/.config/herdr-app`. See [HERDR.md](HERDR.md). |
 | WSL distro `signoz-ubuntu` (Ubuntu 24.04) | Running | Imported WITHOUT admin via `wsl --import`; default user root; systemd enabled (`/etc/wsl.conf`). |
 | Docker Engine 29.10.1 | Running inside WSL | Native engine via `get.docker.com`, managed by systemd. NOT Docker Desktop. |
 | Foundry `foundryctl` v0.5.0 | Installed | `/root/.local/bin/foundryctl`; stack cast from `/root/casting.yaml` (same content as `infra/signoz/casting.yaml`). |
@@ -20,8 +23,9 @@ Everything below is already installed and was verified end-to-end on this Window
 | Keepalive scheduled task | Running | `SigNoz-WSL-Keepalive` (AtLogOn) holds the distro open; without it the imported distro stops when idle. |
 | SigNoz first-run admin | Created | `admin@poc.local` / `SignozPoc#2026` (local-only throwaway POC credentials, intentionally documented). |
 | Sentry project + DSN | Configured | Org `mmiles`, project `qa-security-poc` (platform `node-express`). DSN in local `.env` (gitignored). Verified issue: `QA-SECURITY-POC-1`. |
-| CodeQL | 4 alerts | `js/sql-injection` (/search), `js/command-line-injection` (/ping), 2x `js/missing-rate-limiting` (bonus, not seeded). |
+| CodeQL | 4 alerts | `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus, not seeded). |
 | Dependabot | 6 PRs open | Alerts + automated security fixes enabled. Includes `lodash 4.17.15 -> 4.18.1`. |
+| Sentry issues | 4 verified | `QA-SECURITY-POC-1` demo error, `-2` bind error from a `--` payload, `-3` UNION type mismatch, `-4` non-numeric ticket id. |
 
 ## Quick start (everything is already installed)
 
@@ -31,22 +35,28 @@ From the repo root on Windows:
 # 1. Verify/repair SigNoz reachability (idempotent, no admin):
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/signoz-up.ps1
 
-# 2. Run the app:
+# 2. Seed the local database (idempotent) and run the app:
 npm install
-npm run dev          # or: npm run build ; npm start
+npm run seed         # qatracker: users/tickets/comments with fake data
+npm run dev          # or: npm run build ; npm start -> http://localhost:3000
 
-# 3. Fire the demo endpoints:
+# 3. Fire the demo endpoints (second terminal):
 npm run smoke
 ```
 
-Expected smoke results:
+Open <http://localhost:3000> for the web UI with labeled vulnerable/safe fields. Follow [EXPERIMENTS.md](EXPERIMENTS.md) for the full lab.
+
+Verified smoke results:
 
 | Endpoint | Status | Why |
 | --- | --- | --- |
 | `GET /health` | 200 | Liveness check. |
-| `GET /search?q=' OR '1'='1` | 500 | SQL injection executes; DB has no `users` table. The concatenated SQL is still returned in the error body. |
-| `GET /ping?host=127.0.0.1` | 200 | Command injection via `child_process.exec`; ping output returned. |
+| `GET /api/tickets?search=' OR '1'='1` | 200, 8 rows | SQL injection leaks every ticket. |
+| `GET /api/tickets-safe?search=' OR '1'='1` | 200, 0 rows | Parameterized version treats payload literally. |
+| `POST /api/login` (`' OR '1'='1' --`) | 500 | `--` comments out `$1`; bind error captured by Sentry. |
+| `POST /api/login` (`' OR '1'='1' OR '1'='1`) | 200 | Auth bypass returns user `admin`. |
 | `GET /boom` | 500 | Throws `Demo error for Sentry`; captured by Sentry. |
+| `GET /api/reports/slow` | 200, `{"count":8}` | `pg_sleep(2)`; visible latency span in SigNoz. |
 
 ## Where to observe results
 
@@ -60,7 +70,7 @@ Expected smoke results:
 | Verified Sentry issue | <https://mmiles.sentry.io/issues/165289836/> (`QA-SECURITY-POC-1`, "Error: Demo error for Sentry") |
 | SigNoz UI | <http://localhost:8080> (login `admin@poc.local` / `SignozPoc#2026`) |
 
-In SigNoz: open **Traces**, filter service `qa-security-poc`. You should see spans for the Express requests, including `pg.query:SELECT` / `pg.connect` from `/search` and the `/boom` request. Traces are stored in ClickHouse table `signoz_traces.signoz_index_v3` (new schema; the old `signoz_spans` table stays empty).
+In SigNoz: open **Traces**, filter service `qa-security-poc`. You should see spans for the Express requests, including `pg.query:SELECT qatracker` from `/api/tickets` and the long span from `/api/reports/slow`. Traces are stored in ClickHouse table `signoz_traces.signoz_index_v3` (new schema; the old `signoz_spans` table stays empty). The ClickHouse container is `signoz-telemetrystore-clickhouse-0-0`.
 
 ## Sentry details
 
@@ -86,7 +96,7 @@ sentry issue view QA-SECURITY-POC-1
 PORT=3000
 SENTRY_DSN=https://<key>@<org>.ingest.de.sentry.io/<project>
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/qatracker
 NODE_ENV=development
 ```
 
@@ -156,7 +166,9 @@ Then run `wsl --shutdown` once. Mirrored mode is REQUIRED: under default NAT mod
 curl.exe -s -X POST http://localhost:8080/api/v1/register -H "Content-Type: application/json" -d '{"name":"Admin","email":"admin@poc.local","password":"<12+ chars, upper+lower+digit+symbol>","orgName":"qa-poc"}'
 ```
 
-8. Point the app at SigNoz (default `.env` already does) and run the Quick start.
+8. On Windows, prepare the app database: the lab uses the **native PostgreSQL** already listening on `localhost:5432` (user `postgres` / `postgres`). Create a dedicated database `qatracker`, set `DATABASE_URL=postgres://postgres:postgres@localhost:5432/qatracker` in `.env`, then run `npm install ; npm run seed ; npm run dev`. Docker is NOT needed for the database.
+
+9. Run the Quick start and follow [EXPERIMENTS.md](EXPERIMENTS.md).
 
 ### Path B - classic admin path
 
@@ -182,14 +194,16 @@ curl.exe -s -X POST http://localhost:8080/api/v1/register -H "Content-Type: appl
 | ClickHouse Keeper exit code 139 / segfault | You are on Docker Desktop virtualization. Use native Docker Engine inside WSL 2. See <https://signoz.io/docs/install/docker/>. |
 | `foundryctl cast` fails | Re-run with `--debug`. |
 | Smoke script shows `[ERR]` for all endpoints | App not running or wrong `BASE_URL`. Start with `npm run dev`. |
-| `/search` returns 500 | Expected: no `users` table. The concatenated SQL string is still demonstrated. |
+| Ticket routes return 500 / `relation "users" does not exist` | `qatracker` not seeded. Run `npm run seed` and check `DATABASE_URL` in `.env` points at `/qatracker`. |
+| A `UNION` payload returns 500 with `UNION types ... cannot be matched` | Column types must mirror `tickets` (7 cols: int, text, text, text, text, int, timestamptz). Use the exact payload in [EXPERIMENTS.md](EXPERIMENTS.md#2-sql-injection---data-exfiltration-via-union-search-field). |
 | App logs `SENTRY_DSN not set, skipping` | `.env` missing/empty `SENTRY_DSN`. |
 
 ## Expected observations checklist
 
 | Tool | Expected observation | Where to confirm |
 | --- | --- | --- |
-| CodeQL | 4 alerts: `js/sql-injection` (/search), `js/command-line-injection` (/ping), 2x `js/missing-rate-limiting` (bonus) | Code scanning alerts |
+| Herdr | Named tabs for app/smoke/SigNoz, a background helper with `hc run --bg`, OSC 7501 status from a script | Your Herdr space; [HERDR.md](HERDR.md) |
+| CodeQL | 4 alerts: `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus) | Code scanning alerts |
 | Dependabot | Alert on `lodash@4.17.15` + 6 upgrade PRs (lodash, actions/checkout, @types/node, typescript, 2x OTel) | Dependabot alerts + Pull requests |
-| Sentry | Issue `QA-SECURITY-POC-1`: "Error: Demo error for Sentry", readable stack with source context, environment `development` | <https://mmiles.sentry.io/issues/165289836/> |
-| SigNoz | Spans for service `qa-security-poc`: Express request spans, `pg.query:SELECT` + `pg.connect` from `/search`, `/ping` and `/boom` requests | SigNoz Traces UI at <http://localhost:8080> |
+| Sentry | `QA-SECURITY-POC-1` "Demo error for Sentry" (readable stack, environment `development`), plus error issues from injected payloads | <https://mmiles.sentry.io/issues/> |
+| SigNoz | Spans for service `qa-security-poc`: Express requests, `pg.query:SELECT qatracker` from `/api/tickets`, ~2s span from `/api/reports/slow` | SigNoz Traces UI at <http://localhost:8080> |

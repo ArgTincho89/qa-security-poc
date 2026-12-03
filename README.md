@@ -1,103 +1,65 @@
 # qa-security-poc
 
-A deliberately vulnerable Node.js + TypeScript + Express application for learning how four developer-security tools behave in practice: GitHub CodeQL, Dependabot, Sentry, and OpenTelemetry with SigNoz.
+A deliberately vulnerable **QA Tracker** (mini bug/ticket tracker) built with Node.js + TypeScript + Express, used as a hands-on lab for five tools: **Herdr** (agent/workspace orchestration), **CodeQL** (SAST), **Dependabot** (dependency risk), **Sentry** (error monitoring), and **SigNoz** (distributed tracing, self-hosted Community).
 
-> **VULNERABLE BY DESIGN — DO NOT DEPLOY.** This is local-only training material. It contains intentional SQL injection and command injection flaws, and it pins an outdated version of Lodash. Never expose it to a public network or use it with real data or credentials.
+> **VULNERABLE BY DESIGN - DO NOT DEPLOY.** Local training only. It contains intentional SQL injection and command injection flaws, pins an outdated `lodash@4.17.15`, and uses fake credentials. Never expose it to a public network or use real data.
 
-## Setup & testing
+## Start here
 
-Follow [docs/RUNBOOK.md](docs/RUNBOOK.md) for the full setup, the two manual steps (WSL 2/Docker Engine and Sentry DSN), and where to observe results. Once the app is running, `npm run smoke` exercises all four endpoints. The SigNoz installation descriptor is `infra/signoz/casting.yaml`.
+| Doc | Purpose |
+| --- | --- |
+| [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | Guided lab: exact payloads, expected results, which tool to watch. **Start here to play.** |
+| [docs/HERDR.md](docs/HERDR.md) | Herdr exercises: persistent tabs, background helper agents, OSC 7501 status, customization. |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Machine state, installation from scratch, troubleshooting, observation URLs. |
 
-## What this POC teaches
+## The design: injectable vs safe fields
 
-| Endpoint | Vulnerability | Which tool catches it |
+The web UI at <http://localhost:3000> labels each field. Type the same payload into both and compare:
+
+| Field / endpoint | State | What it demonstrates |
 | --- | --- | --- |
-| `GET /search?q=` | SQL injection via string-concatenated query | CodeQL (`js/sql-injection`) |
-| `GET /ping?host=` | Command injection via `child_process.exec` | CodeQL (`js/command-line-injection`) |
-| `GET /boom` | Unhandled exception / error monitoring | Sentry |
-| All requests | Distributed traces and spans | OpenTelemetry + SigNoz |
-| `lodash@4.17.15` | Known vulnerable dependency (prototype pollution CVEs) | Dependabot |
+| Login **username** (`POST /api/login`) | VULNERABLE (concatenated) | Auth bypass: `' OR '1'='1' OR '1'='1` |
+| Login **password** (`POST /api/login`) | SAFE (`$1`) | Same payload does nothing |
+| Ticket **search** (`GET /api/tickets?search=`) | VULNERABLE | Dump all rows; `UNION SELECT` extracts fake users |
+| Ticket **status** (`GET /api/tickets?status=`) | SAFE (`$1`) | Injection payload returns 0 rows |
+| `GET /api/tickets-safe?search=` | SAFE | Same payload treated as a literal |
+| New ticket / comment forms | SAFE | Parameterized INSERTs |
+| `GET /ping?host=` | VULNERABLE | Command injection (`child_process.exec`) |
+| `GET /boom`, `GET /api/tickets/abc` | error demos | Sentry issues with stack traces |
+| `GET /api/reports/slow` | slow demo | `pg_sleep(2)` span in SigNoz |
 
-### CodeQL — SAST
-
-CodeQL statically analyzes source code for dangerous data flows. It flags the concatenation of request input into the SQL string in `/search` and into the shell command in `/ping`. The workflow in `.github/workflows/codeql.yml` uploads results to GitHub Security → Code scanning alerts.
-
-### Dependabot — supply-chain / dependency risk
-
-Dependabot monitors `package.json` and opened pull requests for dependency updates. The exact pin `lodash: 4.17.15` is intentionally old so Dependabot raises an alert and proposes an upgrade. In QA terms: this is how you catch known vulnerable transitive or direct dependencies before they ship.
-
-### Sentry — error monitoring
-
-Sentry captures unhandled exceptions, groups them, and records stack traces and request context. Hitting `/boom` produces an event in Sentry when `SENTRY_DSN` is configured. The Express error handler is registered after all routes so thrown errors are reported before the generic 500 response.
-
-### OpenTelemetry + SigNoz — observability / tracing
-
-The Node SDK auto-instruments Express, `pg`, and `child_process`, exporting spans via OTLP/HTTP. SigNoz receives those spans and shows request traces, latency, and error spans. This is the runtime counterpart to static analysis: you see what actually happened, not just what could happen.
+The database is a dedicated `qatracker` database on the local PostgreSQL 18.3 (localhost:5432), seeded by `npm run seed`. CodeQL flags only the vulnerable handlers - that contrast is the point.
 
 ## Run locally
 
-```bash
-npm install
-cp .env.example .env
-npm run dev
+```powershell
+# already installed on the prepared machine; otherwise: npm install
+npm run seed          # create/seed users, tickets, comments (idempotent)
+npm run dev           # http://localhost:3000
+# second terminal:
+npm run smoke         # exercises vulnerable + safe endpoints
 ```
 
-The app listens on `http://localhost:3000` by default. Verify it is up:
+Build/run compiled version with `npm run build ; npm start`. Set `DATABASE_URL`, `SENTRY_DSN`, `NODE_ENV` and `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env` (copy `.env.example`). If `SENTRY_DSN` is empty, Sentry is skipped and the app still runs.
 
-```bash
-curl http://localhost:3000/health
-```
+## What each tool catches
 
-Build and run the compiled version:
+| Tool | Signal in this repo | Where to observe |
+| --- | --- | --- |
+| Herdr | Persistent tabs, background helpers, agent status | Your Herdr space; see [HERDR.md](docs/HERDR.md) |
+| CodeQL | `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus) | <https://github.com/ArgTincho89/qa-security-poc/security/code-scanning> |
+| Dependabot | Alert for `lodash@4.17.15` + 6 upgrade PRs | <https://github.com/ArgTincho89/qa-security-poc/security/dependabot> and `/pulls` |
+| Sentry | `QA-SECURITY-POC-1` "Demo error for Sentry" and errors caused by injected payloads | <https://mmiles.sentry.io/issues/> |
+| SigNoz | Express request spans, `pg.query:SELECT qatracker` from `/api/tickets`, slow span from `/api/reports/slow` | <http://localhost:8080> (admin@poc.local / SignozPoc#2026) |
 
-```bash
-npm run build
-npm start
-```
-
-To make the `/search` route return rows, point `DATABASE_URL` at a local PostgreSQL instance with a `users` table. Without a database it still demonstrates the flaw: the 500 response includes the concatenated SQL string.
-
-## Trigger each finding
-
-```bash
-# SQL injection: the injected expression appears in the returned SQL string.
-curl "http://localhost:3000/search?q=' OR '1'='1"
-
-# Command injection: the appended command output appears in the response.
-# Use a harmless payload on your own machine, e.g.:
-curl "http://localhost:3000/ping?host=127.0.0.1"
-
-# Sentry: throws an unhandled error (500 JSON response).
-curl "http://localhost:3000/boom"
-```
-
-## Configure Sentry
-
-Set `SENTRY_DSN` in `.env` (or in the environment) before starting the app:
-
-```dotenv
-SENTRY_DSN=https://<key>@<org>.ingest.sentry.io/<project>
-NODE_ENV=development
-```
-
-If `SENTRY_DSN` is empty or absent, Sentry is skipped and startup continues normally. `NODE_ENV` becomes the Sentry environment name.
-
-## Point OpenTelemetry at SigNoz
-
-SigNoz accepts OTLP traces over HTTP on port `4318`. Set the collector endpoint in `.env`:
-
-```dotenv
-OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-```
-
-The exporter appends `/v1/traces`, so traces are sent to `http://localhost:4318/v1/traces`. Start SigNoz locally (for example with its official Docker Compose setup), generate traffic to `/health`, `/search`, `/ping`, and `/boom`, then inspect the traces in the SigNoz UI.
+OpenTelemetry auto-instruments Express, `pg`, and `child_process`, exporting OTLP/HTTP to `http://localhost:4318/v1/traces`. Sentry is initialized in `src/sentry.ts` (only when a DSN is present) and wired through `Sentry.setupExpressErrorHandler(app)`.
 
 ## Learning checklist
 
-| Tool | What to observe |
-| --- | --- |
-| CodeQL | Run the workflow, open Code scanning alerts, read the data-flow path from `req.query` to the sink for both `/search` and `/ping`. Confirm `injections/unsafe` queries explain the source → sink chain. |
-| Dependabot | Check the Dependabot alert for `lodash@4.17.15`, inspect the advisory, then review the generated upgrade PR (do not merge it for this POC — the vulnerable pin is intentional). |
-| Sentry | Confirm the `/boom` event appears with the exact message `Demo error for Sentry`, a stack trace, and the `development` environment. Compare it with the 500 response returned to the client. |
-| OpenTelemetry + SigNoz | Find spans for Express requests, the `pg` query from `/search`, and the `child_process.exec` call from `/ping`. Note the error span created by `/boom` and how trace IDs correlate with Sentry events. |
-| QA practice | Write a regression test asserting the vulnerable behavior, then verify a proposed fix makes CodeQL, the runtime traces, and the test agree. This is how static findings become actionable quality gates. |
+1. Type `' OR '1'='1` in the vulnerable search box -> 8 tickets; in the safe search box -> 0.
+2. Paste the UNION payload from [EXPERIMENTS.md](docs/EXPERIMENTS.md#2-sql-injection---data-exfiltration-via-union-search-field) -> fake credentials appear as ticket rows.
+3. Open Code scanning and follow the data-flow path from `req.query` to the SQL sink; confirm the safe routes are not flagged.
+4. Trigger `/boom` and `/api/tickets/abc`; find both issues in Sentry with readable stacks.
+5. Trigger `/api/reports/slow`; find the long span in SigNoz Traces.
+6. Review (do not merge) the Dependabot lodash PR.
+7. Run the whole lab from named Herdr tabs and delegate one check to a background helper with `hc run --bg`.
