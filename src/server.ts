@@ -6,7 +6,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import { exec } from 'child_process';
 import path from 'path';
 import * as Sentry from '@sentry/node';
-import { query } from './db';
+import { pool, query } from './db';
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -23,12 +23,13 @@ app.get('/health', (_req: Request, res: Response) => {
 app.post('/api/login', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { username, password } = req.body ?? {};
-    // INTENTIONALLY VULNERABLE: username concatenated (SQLi auth bypass); password is parameterized
+    // INTENTIONALLY VULNERABLE: username concatenated (SQLi auth bypass); password is parameterized.
+    // Calls pool.query directly so static analysis attributes the finding to this handler.
     const sql =
       "SELECT id, username, role FROM users WHERE username = '" +
       String(username) +
       "' AND password = $1";
-    const result = await query(sql, [password]);
+    const result = await pool.query(sql, [password]);
     if (result.rows.length > 0) {
       res.json({ ok: true, user: result.rows[0] });
     } else {
@@ -73,7 +74,8 @@ app.get('/api/tickets', async (req: Request, res: Response, next: NextFunction) 
       params.push(status);
       sql += ' AND status = $' + params.length;
     }
-    const result = await query(sql, params);
+    // Calls pool.query directly so static analysis attributes the finding to this handler.
+    const result = await pool.query(sql, params);
     res.json(result.rows);
   } catch (error) {
     next(error);
