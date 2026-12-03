@@ -12,7 +12,7 @@ Everything below is already installed and was verified end-to-end on this Window
 
 | Component | State | Notes |
 | --- | --- | --- |
-| QA Tracker app | Ready | Node/TS/Express web UI at `http://localhost:3000`; routes marked vulnerable vs safe. |
+| QA Tracker app | Ready | Node/TS/Express web UI at `http://localhost:3100`; routes marked vulnerable vs safe. |
 | Native PostgreSQL 18.3 (Windows) | Running | `localhost:5432`, user `postgres` / `postgres`. Dedicated `qatracker` database, seeded by `npm run seed` (fake data, idempotent). |
 | Herdr + `hc` CLI v0.1.23 | Installed | `C:\Users\marti\AppData\Local\Programs\herdr-core\hc.exe`; config in `~/.config/herdr-app`. See [HERDR.md](HERDR.md). |
 | WSL distro `signoz-ubuntu` (Ubuntu 24.04) | Running | Imported WITHOUT admin via `wsl --import`; default user root; systemd enabled (`/etc/wsl.conf`). |
@@ -38,13 +38,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/signoz-up.ps1
 # 2. Seed the local database (idempotent) and run the app:
 npm install
 npm run seed         # qatracker: users/tickets/comments with fake data
-npm run dev          # or: npm run build ; npm start -> http://localhost:3000
+npm run dev          # or: npm run build ; npm start -> http://localhost:3100
 
 # 3. Fire the demo endpoints (second terminal):
 npm run smoke
 ```
 
-Open <http://localhost:3000> for the web UI with labeled vulnerable/safe fields. Follow [EXPERIMENTS.md](EXPERIMENTS.md) for the full lab.
+Open <http://localhost:3100> for the web UI with labeled vulnerable/safe fields. Follow [EXPERIMENTS.md](EXPERIMENTS.md) for the full lab.
 
 Verified smoke results:
 
@@ -93,7 +93,7 @@ sentry issue view QA-SECURITY-POC-1
 `.env` keys (values masked):
 
 ```dotenv
-PORT=3000
+PORT=3100
 SENTRY_DSN=https://<key>@<org>.ingest.de.sentry.io/<project>
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/qatracker

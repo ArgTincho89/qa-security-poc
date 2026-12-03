@@ -9,7 +9,7 @@ import * as Sentry from '@sentry/node';
 import { pool, query } from './db';
 
 const app = express();
-const port = Number(process.env.PORT) || 3000;
+const port = Number(process.env.PORT) || 3100;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));

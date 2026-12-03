@@ -14,7 +14,7 @@ A deliberately vulnerable **QA Tracker** (mini bug/ticket tracker) built with No
 
 ## The design: injectable vs safe fields
 
-The web UI at <http://localhost:3000> labels each field. Type the same payload into both and compare:
+The web UI at <http://localhost:3100> labels each field. Type the same payload into both and compare:
 
 | Field / endpoint | State | What it demonstrates |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ The database is a dedicated `qatracker` database on the local PostgreSQL 18.3 (l
 ```powershell
 # already installed on the prepared machine; otherwise: npm install
 npm run seed          # create/seed users, tickets, comments (idempotent)
-npm run dev           # http://localhost:3000
+npm run dev           # http://localhost:3100
 # second terminal:
 npm run smoke         # exercises vulnerable + safe endpoints
 ```

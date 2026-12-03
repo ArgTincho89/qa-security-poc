@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const baseUrl = (process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
+const baseUrl = (process.env.BASE_URL || 'http://localhost:3100').replace(/\/$/, '');
 
 const searchPayload = "' OR '1'='1";
 // Spec payload: the trailing -- comment also hides the $1 password placeholder,

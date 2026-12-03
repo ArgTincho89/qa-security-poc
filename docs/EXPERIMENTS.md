@@ -1,6 +1,6 @@
 # Guided Experiments - QA Tracker
 
-Hands-on lab for the deliberately vulnerable `qa-security-poc`. Every payload below was executed against the running app and the observed result is recorded. Run the app first (`npm run dev`) and open <http://localhost:3000> to use the web forms.
+Hands-on lab for the deliberately vulnerable `qa-security-poc`. Every payload below was executed against the running app and the observed result is recorded. Run the app first (`npm run dev`) and open <http://localhost:3100> to use the web forms.
 
 > **VULNERABLE BY DESIGN - DO NOT DEPLOY.** Local training only. All "credentials" in the database are fake demo values.
 
@@ -28,7 +28,7 @@ The UI labels every field: **VULNERABLE** = request input is concatenated into S
 Equivalent curl:
 
 ```powershell
-curl.exe -s -X POST http://localhost:3000/api/login -H "Content-Type: application/json" -d '{\"username\":\"'' OR ''1''=''1'' OR ''1''=''1\",\"password\":\"x\"}'
+curl.exe -s -X POST http://localhost:3100/api/login -H "Content-Type: application/json" -d '{\"username\":\"'' OR ''1''=''1'' OR ''1''=''1\",\"password\":\"x\"}'
 ```
 
 **Tool to watch:** Sentry. Step 1c produced `QA-SECURITY-POC-2` ("bind entrega 1 parámetros, pero la sentencia preparada requiere 0") - proof that a malformed injection becomes an operational error, not a silent failure.
@@ -75,7 +75,7 @@ This is the core learning objective: **the vulnerability is in how the value rea
 **Where:** `GET /ping?host=`. Uses `exec('ping -n 1 ' + host)`.
 
 ```powershell
-curl.exe -s "http://localhost:3000/ping?host=127.0.0.1"
+curl.exe -s "http://localhost:3100/ping?host=127.0.0.1"
 ```
 
 On Windows, `&` chains commands. Use a harmless payload such as `127.0.0.1 & echo LAB_OK` to see appended output. Do not run destructive commands.
