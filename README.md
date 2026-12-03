@@ -47,7 +47,7 @@ Build/run compiled version with `npm run build ; npm start`. Set `DATABASE_URL`,
 | Tool | Signal in this repo | Where to observe |
 | --- | --- | --- |
 | Herdr | Persistent tabs, background helpers, agent status | Your Herdr space; see [HERDR.md](docs/HERDR.md) |
-| CodeQL | `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus) | <https://github.com/ArgTincho89/qa-security-poc/security/code-scanning> |
+| CodeQL | 6 alerts: `js/sql-injection` at the two vulnerable handlers (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 3x `js/missing-rate-limiting` (bonus) | <https://github.com/ArgTincho89/qa-security-poc/security/code-scanning> |
 | Dependabot | Alert for `lodash@4.17.15` + 6 upgrade PRs | <https://github.com/ArgTincho89/qa-security-poc/security/dependabot> and `/pulls` |
 | Sentry | `QA-SECURITY-POC-1` "Demo error for Sentry" and errors caused by injected payloads | <https://mmiles.sentry.io/issues/> |
 | SigNoz | Express request spans, `pg.query:SELECT qatracker` from `/api/tickets`, slow span from `/api/reports/slow` | <http://localhost:8080> (admin@poc.local / SignozPoc#2026) |

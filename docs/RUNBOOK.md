@@ -23,7 +23,7 @@ Everything below is already installed and was verified end-to-end on this Window
 | Keepalive scheduled task | Running | `SigNoz-WSL-Keepalive` (AtLogOn) holds the distro open; without it the imported distro stops when idle. |
 | SigNoz first-run admin | Created | `admin@poc.local` / `SignozPoc#2026` (local-only throwaway POC credentials, intentionally documented). |
 | Sentry project + DSN | Configured | Org `mmiles`, project `qa-security-poc` (platform `node-express`). DSN in local `.env` (gitignored). Verified issue: `QA-SECURITY-POC-1`. |
-| CodeQL | 4 alerts | `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus, not seeded). |
+| CodeQL | 6 alerts | `js/sql-injection` at `src/server.ts` for `/api/login` and `/api/tickets`, `js/command-line-injection` for `/ping`, 3x `js/missing-rate-limiting` (bonus, not seeded). Safe handlers are not flagged. |
 | Dependabot | 6 PRs open | Alerts + automated security fixes enabled. Includes `lodash 4.17.15 -> 4.18.1`. |
 | Sentry issues | 4 verified | `QA-SECURITY-POC-1` demo error, `-2` bind error from a `--` payload, `-3` UNION type mismatch, `-4` non-numeric ticket id. |
 
@@ -203,7 +203,7 @@ curl.exe -s -X POST http://localhost:8080/api/v1/register -H "Content-Type: appl
 | Tool | Expected observation | Where to confirm |
 | --- | --- | --- |
 | Herdr | Named tabs for app/smoke/SigNoz, a background helper with `hc run --bg`, OSC 7501 status from a script | Your Herdr space; [HERDR.md](HERDR.md) |
-| CodeQL | 4 alerts: `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 2x `js/missing-rate-limiting` (bonus) | Code scanning alerts |
+| CodeQL | 6 alerts: `js/sql-injection` (`/api/login`, `/api/tickets`), `js/command-line-injection` (`/ping`), 3x `js/missing-rate-limiting` (bonus); safe handlers are not flagged | Code scanning alerts |
 | Dependabot | Alert on `lodash@4.17.15` + 6 upgrade PRs (lodash, actions/checkout, @types/node, typescript, 2x OTel) | Dependabot alerts + Pull requests |
 | Sentry | `QA-SECURITY-POC-1` "Demo error for Sentry" (readable stack, environment `development`), plus error issues from injected payloads | <https://mmiles.sentry.io/issues/> |
 | SigNoz | Spans for service `qa-security-poc`: Express requests, `pg.query:SELECT qatracker` from `/api/tickets`, ~2s span from `/api/reports/slow` | SigNoz Traces UI at <http://localhost:8080> |
